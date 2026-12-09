@@ -3,6 +3,7 @@
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 
 import httpx
@@ -193,6 +194,13 @@ def call(box, method, path, body=None):
     return module.handler(event)
 
 
+def badge(box, path):
+    """What a badge says ("label: count"), drawn as a picture GitHub's proxy never caches."""
+    reply = call(box, "GET", path)
+    assert reply["headers"] == {"content-type": "image/svg+xml; charset=utf-8", "cache-control": "no-cache"}
+    return re.search(r'aria-label="([^"]*)"', reply["body"])[1]
+
+
 def make_table(client, name):
     client.create_table(TableName=name, BillingMode="PAY_PER_REQUEST",
                         AttributeDefinitions=[{"AttributeName": "id", "AttributeType": "S"}],
@@ -210,12 +218,11 @@ def test_the_box_counts_weekly_users(box):
     assert call(box, "POST", "/checkin", {"id": "not-an-id"})["statusCode"] == 400
     row = client.get_item(TableName="role-radar-installs", Key={"id": {"S": mine}})["Item"]
     assert (row["checkins"]["N"], row["app"]["S"], row["os"]["S"]) == ("2", "2.1.2", "15.1")
-    assert json.loads(call(box, "GET", "/badge/users")["body"]) == {
-        "schemaVersion": 1, "label": "weekly users", "message": "2", "color": "blue", "cacheSeconds": 3600}
+    assert badge(box, "/badge/users.svg") == "weekly users: 2"
     # A copy last seen weeks ago no longer counts.
     client.update_item(TableName="role-radar-installs", Key={"id": {"S": theirs}}, UpdateExpression="SET last_seen = :old",
                        ExpressionAttributeValues={":old": {"S": "2026-01-01T00:00:00Z"}})
-    assert json.loads(call(box, "GET", "/badge/users/")["body"])["message"] == "1"
+    assert badge(box, "/badge/users.svg/") == "weekly users: 1"
     # Suggestions work as before, and never land among the installs.
     assert call(box, "POST", "/", {"name": "MNP"})["statusCode"] == 200
     assert call(box, "GET", "/")["statusCode"] == 405
@@ -263,15 +270,23 @@ def test_the_downloads_badge_counts_fresh_downloads_only(box, monkeypatch):
         return releases
 
     monkeypatch.setattr(module, "_releases", from_github)
-    badge = lambda: json.loads(call(box, "GET", "/badge/downloads")["body"])  # noqa: E731
-    assert badge() == {"schemaVersion": 1, "label": "downloads", "message": "15", "color": "blue", "cacheSeconds": 3600}
+    shown = lambda: badge(box, "/badge/downloads.svg")  # noqa: E731
+    assert shown() == "downloads: 15"
     releases[0]["assets"][0]["download_count"] = 5
-    assert badge()["message"] == "15" and len(asked) == 1  # GitHub is asked at most every REFRESH seconds
+    assert shown() == "downloads: 15" and len(asked) == 1  # GitHub is asked at most every REFRESH seconds
     monkeypatch.setattr(module, "REFRESH", 0)
-    assert badge()["message"] == "17"
+    assert shown() == "downloads: 17"
 
     def down():
         raise OSError("rate limited")
 
     monkeypatch.setattr(module, "_releases", down)
-    assert badge()["message"] == "17"  # the last count, while GitHub can't answer
+    assert shown() == "downloads: 17"  # the last count, while GitHub can't answer
+
+
+@pytest.mark.parametrize("label, count, width", [("weekly users", 6, 98), ("downloads", 31, 92),
+                                                 ("downloads", 1234567, 136), ("downloads", None, 130)])
+def test_a_badge_is_as_wide_as_shields_io_drew_it(box, label, count, width):
+    module, _ = box
+    svg = module._badge(label, count)["body"]
+    assert svg.startswith(f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="20"')

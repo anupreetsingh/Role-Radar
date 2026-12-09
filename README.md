@@ -1,9 +1,9 @@
 # Role Radar
 
-![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fjpgqzrwhtsaeplsmw35a5rp7oa0qohwq.lambda-url.us-east-1.on.aws%2Fbadge%2Fdownloads) ![Weekly users](https://img.shields.io/endpoint?url=https%3A%2F%2Fjpgqzrwhtsaeplsmw35a5rp7oa0qohwq.lambda-url.us-east-1.on.aws%2Fbadge%2Fusers)
+![Downloads](https://jpgqzrwhtsaeplsmw35a5rp7oa0qohwq.lambda-url.us-east-1.on.aws/badge/downloads.svg) ![Weekly users](https://jpgqzrwhtsaeplsmw35a5rp7oa0qohwq.lambda-url.us-east-1.on.aws/badge/users.svg)
 
-[![Download for Mac](https://img.shields.io/badge/Download_for_Mac-Apple_Silicon-2ea44f?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/anupreetsingh/Role-Radar/releases/latest/download/Role-Radar-apple-silicon.dmg)
-[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-10_and_11-2ea44f?style=for-the-badge)](https://github.com/anupreetsingh/Role-Radar/releases/latest/download/Role-Radar-windows-setup.exe)
+[![Download for Mac](docs/badges/download-mac.svg)](https://github.com/anupreetsingh/Role-Radar/releases/latest/download/Role-Radar-apple-silicon.dmg)
+[![Download for Windows](docs/badges/download-windows.svg)](https://github.com/anupreetsingh/Role-Radar/releases/latest/download/Role-Radar-windows-setup.exe)
 
 Watches company careers pages and collects the new jobs that match what you're looking for.
 It comes with four company lists, one per profession: about 8,000 for Tech, 3,900 for

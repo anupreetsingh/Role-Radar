@@ -4,13 +4,15 @@ Each POST is one suggestion, JSON: {"name", "url"?, "note"?, "profession"?, "cou
 The same company (by its careers page, else by name) is kept once, counting how many asked;
 `role-radar suggestions` lists them. No suggestion is read back here: the box only takes them in.
 
-It also serves the two badges on the project's GitHub page, in shields.io's endpoint format:
-- GET /badge/downloads: how many times the app was downloaded from the Releases page, every version
+It also draws the two badges on the project's GitHub page, as SVG pictures that GitHub's image proxy asks for again
+on every view of the page (it used to hand shields.io the counts to draw, but shields.io often answered GitHub's
+proxy too slowly, and the proxy showed a broken picture):
+- GET /badge/downloads.svg: how many times the app was downloaded from the Releases page, every version
   and both apps together: the Mac's disk image, Role-Radar-apple-silicon.dmg (the README's Download
   button; in older releases Role-Radar-<version>-apple-silicon.dmg), and the Windows installer,
   Role-Radar-windows-setup.exe. Updates fetch copies named ...-update.dmg and ...-windows-update.exe
   (scripts/publish_update.sh), so they don't count.
-- GET /badge/users: how many copies of the app ran in the last 7 days. Each copy POSTs /checkin when
+- GET /badge/users.svg: how many copies of the app ran in the last 7 days. Each copy POSTs /checkin when
   it opens and every 6 hours: {"id": a random id made once on that computer, "app", "os", "name"}, one row
   per id in the installs table. The name is the person's, asked for once in the app (since 2.6.0), kept as
   "person"; `role-radar users` lists them.
@@ -47,9 +49,9 @@ _db = None
 def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     method = (event.get("requestContext") or {}).get("http", {}).get("method")
     path = (event.get("rawPath") or "/").rstrip("/") or "/"
-    if method == "GET" and path == "/badge/downloads":
+    if method == "GET" and path == "/badge/downloads.svg":
         return _badge("downloads", downloads())
-    if method == "GET" and path == "/badge/users":
+    if method == "GET" and path == "/badge/users.svg":
         return _badge("weekly users", weekly_users())
     if method != "POST":
         return _reply(405, "POST a suggestion")
@@ -151,12 +153,40 @@ def weekly_users() -> int:
             return count
 
 
+# Text widths in Verdana 11px as shields.io measures them, so the badges look as they did there: the labels', and
+# a digit's (6.99) and a comma's (4.0), rounded to the nearest odd pixel so the text sits centred.
+TEXT_WIDTHS = {"downloads": 59, "weekly users": 71, "unknown": 51}
+
+
+def _text_width(text: str) -> int:
+    if text in TEXT_WIDTHS:
+        return TEXT_WIDTHS[text]
+    return 2 * round((sum(4.0 if ch == "," else 6.99 for ch in text) - 1) / 2) + 1
+
+
 def _badge(label: str, count: int | None) -> dict[str, Any]:
-    """A shields.io endpoint badge, read fresh at most hourly."""
-    body = {"schemaVersion": 1, "label": label, "message": "unknown" if count is None else f"{count:,}",
-            "color": "blue", "cacheSeconds": 3600}
-    return {"statusCode": 200, "headers": {"content-type": "application/json", "cache-control": "max-age=3600"},
-            "body": json.dumps(body)}
+    """The count as a badge in shields.io's flat style, never cached: GitHub's proxy asks again on each view."""
+    message = "unknown" if count is None else f"{count:,}"
+    left, right = _text_width(label) + 10, _text_width(message) + 10
+    width = left + right
+    texts = "".join(
+        f'<g transform="scale(.1)"><g aria-hidden="true" fill="#010101">'
+        f'<text x="{x:g}" y="150" fill-opacity=".8" filter="url(#blur)" textLength="{size}">{text}</text>'
+        f'<text x="{x:g}" y="150" fill-opacity=".3" textLength="{size}">{text}</text></g>'
+        f'<text x="{x:g}" y="140" textLength="{size}">{text}</text></g>'
+        for text, x, size in ((label, (5 + _text_width(label) / 2 + 1) * 10, _text_width(label) * 10),
+                              (message, (left + 5 + _text_width(message) / 2 - 1) * 10, _text_width(message) * 10)))
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="20" role="img" aria-label="{label}: {message}">'
+           f'<title>{label}: {message}</title><filter id="blur"><feGaussianBlur stdDeviation="16"/></filter>'
+           '<linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/>'
+           '<stop offset="1" stop-opacity=".1"/></linearGradient>'
+           f'<clipPath id="r"><rect width="{width}" height="20" rx="3"/></clipPath><g clip-path="url(#r)">'
+           f'<rect width="{left}" height="20" fill="#555"/><rect x="{left}" width="{right}" height="20" fill="#007ec6"/>'
+           f'<rect width="{width}" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" '
+           'font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110">'
+           f"{texts}</g></svg>")
+    return {"statusCode": 200, "headers": {"content-type": "image/svg+xml; charset=utf-8", "cache-control": "no-cache"},
+            "body": svg}
 
 
 def downloads() -> int | None:

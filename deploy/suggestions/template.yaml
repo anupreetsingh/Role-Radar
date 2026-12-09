@@ -61,7 +61,7 @@ Resources:
       Handler: app.handler
       Runtime: python3.12
       Architectures: [arm64]
-      MemorySize: 128
+      MemorySize: 512 # GitHub's image proxy gives up on a badge after ~4 s; at 128 MB a cold start took ~2.7 s
       Timeout: 8 # a visit to GitHub's API for the downloads badge
       # No reserved concurrency: an account whose quota is 10 can't reserve any (Lambda keeps 10 unreserved).
       Environment:
